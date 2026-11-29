@@ -1,0 +1,1432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>RecallLab — Turn notes into quizzes</title>
+<style>
+  :root{
+    --bg:#FAFAFA;
+    --ink:#141414;
+    --muted:#6B6B6B;
+    --line:#E2E2E2;
+    --line-strong:#C8C8C8;
+    --ok:#2F7D4F;
+    --ok-bg:#F3F8F4;
+    --ok-line:#A9CBB5;
+    --bad:#A83E39;
+    --bad-bg:#FBF4F3;
+    --bad-line:#E2BAB6;
+    --radius:6px;
+  }
+
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:16px;
+    line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    position:sticky;top:0;z-index:30;
+    display:flex;align-items:center;justify-content:space-between;
+    height:56px;padding:0 20px;
+    background:rgba(250,250,250,.92);
+    backdrop-filter:saturate(180%) blur(8px);
+    border-bottom:1px solid var(--line);
+  }
+  .brand{font-weight:600;letter-spacing:-.02em;font-size:15px}
+  .brand span{color:var(--muted);font-weight:400}
+  .topbar-actions{display:flex;gap:14px;align-items:center}
+
+  /* ---------- layout ---------- */
+  .wrap{max-width:760px;margin:0 auto;padding:40px 20px 96px}
+  @media (max-width:600px){ .wrap{padding:26px 16px 72px} }
+
+  h1{font-size:28px;line-height:1.25;letter-spacing:-.025em;margin:0 0 10px;font-weight:600}
+  @media (max-width:600px){ h1{font-size:23px} }
+  .lede{color:var(--muted);margin:0 0 32px;font-size:15px;max-width:52ch}
+  .section-title{font-size:13px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:36px 0 14px}
+
+  /* ---------- form ---------- */
+  .field{margin-bottom:22px}
+  .label-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .field > label,.field .label-row label{
+    display:block;font-size:12px;letter-spacing:.07em;text-transform:uppercase;
+    color:var(--muted);font-weight:600;margin-bottom:8px;
+  }
+  .opt{text-transform:none;letter-spacing:0;font-weight:400;color:#9A9A9A}
+  .row-actions{display:flex;gap:16px;align-items:center;margin-bottom:8px}
+
+  .dropzone{
+    position:relative;
+    border-radius:var(--radius);
+  }
+  .dropzone.dragover textarea{
+    border-color:var(--ink);
+    border-style:dashed;
+    background:#F5F5F5;
+  }
+  .drop-overlay{
+    position:absolute;inset:0;
+    display:flex;align-items:center;justify-content:center;
+    background:rgba(250,250,250,.92);
+    border:1.5px dashed var(--ink);
+    border-radius:var(--radius);
+    font-size:14px;font-weight:500;color:var(--ink);
+    pointer-events:none;
+  }
+
+  textarea,input[type=text]{
+    width:100%;font:inherit;font-size:15px;color:var(--ink);background:#fff;
+    border:1px solid var(--line);border-radius:var(--radius);
+    padding:12px 14px;outline:none;
+    transition:border-color .15s ease,background .15s ease;
+  }
+  textarea{resize:vertical;min-height:190px;line-height:1.6}
+  textarea:focus,input[type=text]:focus{border-color:var(--line-strong)}
+  textarea::placeholder,input::placeholder{color:#AFAFAF}
+
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+  @media (max-width:600px){ .grid-2{grid-template-columns:1fr;gap:0} }
+
+  .hint{font-size:12.5px;color:var(--muted);margin-top:6px}
+
+  /* ---------- buttons ---------- */
+  .btn{
+    appearance:none;background:transparent;color:var(--ink);
+    border:1px solid var(--line);border-radius:var(--radius);
+    padding:10px 16px;font:inherit;font-size:14px;font-weight:500;
+    cursor:pointer;transition:background .15s,border-color .15s,color .15s,opacity .15s;
+    white-space:nowrap;
+  }
+  .btn:hover:not(:disabled){background:#F0F0F0;border-color:var(--line-strong)}
+  .btn.primary{background:var(--ink);color:#FAFAFA;border-color:var(--ink)}
+  .btn.primary:hover:not(:disabled){background:#2C2C2C;border-color:#2C2C2C}
+  .btn:disabled{opacity:.38;cursor:not-allowed}
+  .btn.block{display:block;width:100%;padding:13px 16px;font-size:15px}
+
+  .link{
+    background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--muted);
+    cursor:pointer;text-decoration:underline;text-underline-offset:3px;
+    transition:color .15s;
+  }
+  .link:hover{color:var(--ink)}
+
+  /* ---------- segmented ---------- */
+  .segmented{
+    display:flex;background:#fff;border:1px solid var(--line);
+    border-radius:var(--radius);overflow:hidden;
+  }
+  .segmented button{
+    flex:1 1 0;min-width:0;background:transparent;border:0;border-right:1px solid var(--line);
+    padding:10px 8px;font:inherit;font-size:13.5px;color:var(--muted);
+    cursor:pointer;transition:background .15s,color .15s;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .segmented button:last-child{border-right:0}
+  .segmented button:hover{background:#F7F7F7}
+  .segmented button.active{background:#EFEFEF;color:var(--ink);font-weight:600}
+  @media (max-width:600px){
+    .segmented{flex-direction:column}
+    .segmented button{border-right:0;border-bottom:1px solid var(--line);padding:11px 12px;text-align:left;white-space:normal}
+    .segmented button:last-child{border-bottom:0}
+  }
+
+  /* ---------- demo toggle ---------- */
+  .toggle-row{
+    display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
+    padding:16px 0;margin:6px 0 26px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+  }
+  .switch{display:inline-flex;align-items:center;gap:11px;cursor:pointer;font-size:14px;user-select:none}
+  .switch input{position:absolute;opacity:0;width:0;height:0}
+  .switch .track{
+    position:relative;display:inline-block;width:38px;height:22px;flex:none;
+    background:#DDD;border-radius:999px;transition:background .18s ease;
+  }
+  .switch .thumb{
+    position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.18);transition:transform .18s ease;
+  }
+  .switch input:checked + .track{background:var(--ink)}
+  .switch input:checked + .track .thumb{transform:translateX(16px)}
+  .switch input:focus-visible + .track{outline:2px solid var(--line-strong);outline-offset:2px}
+
+  /* ---------- error ---------- */
+  .error{
+    margin-top:16px;padding:12px 14px;border:1px solid var(--bad-line);
+    background:var(--bad-bg);color:var(--bad);border-radius:var(--radius);font-size:14px;
+  }
+
+  /* ---------- runner ---------- */
+  .runner-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:6px}
+  .runner-meta{min-width:0}
+  .runner-title{
+    display:block;font-weight:600;letter-spacing:-.015em;font-size:16px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46ch;
+  }
+  .runner-right{display:flex;align-items:center;gap:16px;flex:none}
+  .timer{
+    font-variant-numeric:tabular-nums;font-size:14px;font-weight:600;
+    padding:3px 9px;border:1px solid var(--line);border-radius:999px;background:#fff;
+  }
+  .timer.low{color:var(--bad);border-color:var(--bad-line);background:var(--bad-bg)}
+
+  .progress{height:2px;background:var(--line);border-radius:2px;overflow:hidden;margin:16px 0 34px}
+  .progress-fill{height:100%;background:var(--ink);width:0;transition:width .3s ease}
+
+  .q-type{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .q-text{font-size:19px;line-height:1.5;letter-spacing:-.012em;font-weight:500;margin:8px 0 24px}
+  @media (max-width:600px){ .q-text{font-size:17px} }
+
+  .option{
+    display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;
+    border:1px solid var(--line);border-radius:var(--radius);background:#fff;color:var(--ink);
+    padding:13px 16px;margin-bottom:9px;font:inherit;font-size:15px;line-height:1.45;
+    cursor:pointer;transition:border-color .15s,background .15s;
+  }
+  .option:hover:not(:disabled){border-color:var(--line-strong);background:#FCFCFC}
+  .option:disabled{cursor:default}
+  .option .key{color:var(--muted);font-size:12.5px;font-weight:600;flex:none;padding-top:2px;min-width:14px}
+  .option.selected{border-color:var(--ink);background:#F4F4F4}
+  .option.correct{border-color:var(--ok-line);background:var(--ok-bg)}
+  .option.wrong{border-color:var(--bad-line);background:var(--bad-bg)}
+  .option.correct .key{color:var(--ok)}
+  .option.wrong .key{color:var(--bad)}
+
+  .short-input{min-height:96px;font-size:15px}
+
+  .feedback{
+    margin-top:18px;padding:15px 17px;background:#fff;
+    border:1px solid var(--line);border-left:3px solid var(--ink);
+    border-radius:0 var(--radius) var(--radius) 0;
+  }
+  .feedback.ok{border-left-color:var(--ok);background:var(--ok-bg);border-color:var(--ok-line)}
+  .feedback.bad{border-left-color:var(--bad);background:var(--bad-bg);border-color:var(--bad-line)}
+  .fb-head{font-weight:600;font-size:14px;margin-bottom:8px;letter-spacing:-.01em}
+  .feedback.ok .fb-head{color:var(--ok)}
+  .feedback.bad .fb-head{color:var(--bad)}
+  .fb-line{font-size:14.5px;margin-bottom:8px}
+  .fb-exp{font-size:14.5px;color:#3A3A3A;line-height:1.6}
+  .feedback .link{margin-top:12px;display:inline-block}
+
+  .runner-foot{display:flex;align-items:center;gap:10px;margin-top:34px;padding-top:20px;border-top:1px solid var(--line)}
+  .spacer{flex:1}
+
+  /* ---------- summary ---------- */
+  .score-head{margin-bottom:8px}
+  .score-big{font-size:44px;font-weight:600;letter-spacing:-.035em;line-height:1.1;font-variant-numeric:tabular-nums}
+  @media (max-width:600px){ .score-big{font-size:34px} }
+  .score-sub{color:var(--muted);font-size:14.5px;margin-top:6px}
+  .summary-actions{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 4px}
+
+  .review-item{padding:20px 0;border-bottom:1px solid var(--line)}
+  .review-item:first-child{border-top:1px solid var(--line)}
+  .review-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+  .review-num{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .review-status{font-size:12.5px;font-weight:600;letter-spacing:.01em}
+  .review-status.ok{color:var(--ok)}
+  .review-status.bad{color:var(--bad)}
+  .review-item .q-text{font-size:16px;margin:0 0 14px;font-weight:500}
+  .review-row{display:flex;gap:10px;font-size:14.5px;margin-bottom:6px;align-items:baseline}
+  .review-row .lbl{
+    flex:none;width:112px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;
+    color:var(--muted);font-weight:600;
+  }
+  .review-row .val{flex:1;min-width:0;word-break:break-word}
+  .review-exp{margin-top:12px;font-size:14px;color:#3A3A3A;line-height:1.6;
+    padding-left:12px;border-left:1px solid var(--line)}
+  .review-item .link{margin-top:12px;display:inline-block}
+  @media (max-width:600px){ .review-row{flex-direction:column;gap:2px} .review-row .lbl{width:auto} }
+
+  /* ---------- drawer ---------- */
+  .scrim{position:fixed;inset:0;background:rgba(20,20,20,.16);z-index:40;animation:fade .2s ease}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .drawer{
+    position:fixed;top:0;right:0;height:100%;width:min(390px,92vw);z-index:50;
+    background:var(--bg);border-left:1px solid var(--line);
+    display:flex;flex-direction:column;
+    transform:translateX(101%);transition:transform .24s cubic-bezier(.32,.72,0,1);
+  }
+  .drawer.open{transform:translateX(0)}
+  .drawer-head{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:18px 20px;border-bottom:1px solid var(--line);flex:none;
+  }
+  .drawer-head h2{margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em}
+  .drawer-body{flex:1;overflow-y:auto;padding:6px 20px 40px}
+
+  .hist-item{padding:16px 0;border-bottom:1px solid var(--line)}
+  .hist-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+  .hist-title{font-size:14.5px;font-weight:600;letter-spacing:-.01em;word-break:break-word}
+  .hist-score{font-size:13.5px;font-weight:600;color:var(--muted);flex:none;font-variant-numeric:tabular-nums}
+  .hist-meta{font-size:12.5px;color:var(--muted);margin-top:4px}
+  .hist-actions{display:flex;gap:16px;margin-top:10px}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">RecallLab <span>· notes → quizzes</span></div>
+  <div class="topbar-actions">
+    <button class="link" id="historyBtn">History</button>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- ============ 1. SETUP ============ -->
+  <section id="view-setup">
+    <h1>Turn your notes into a quiz.</h1>
+    <p class="lede">Paste a lecture passage, choose a format, and RecallLab builds a grounded practice test with explanations and missed-question review.</p>
+
+    <div class="field">
+      <div class="label-row">
+        <label for="notes">Study notes</label>
+        <div class="row-actions">
+          <button class="link" id="loadSample" type="button">Load sample notes</button>
+          <label class="link" for="noteFileInput" style="cursor:pointer">Upload .txt / .md / .pdf / .docx
+            <input id="noteFileInput" type="file" accept=".txt,.md,.pdf,.docx,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+          </label>
+        </div>
+      </div>
+      <div class="dropzone" id="dropzone">
+        <textarea id="notes" placeholder="Paste lecture notes, a textbook passage, or drop a .txt, .md, .pdf, or .docx file here…"></textarea>
+        <div class="drop-overlay" id="dropOverlay" hidden>Drop file to extract notes (.txt, .md, .pdf, .docx)</div>
+      </div>
+      <div class="hint" id="notesHint">0 characters · minimum 100 · drag &amp; drop supported</div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="title">Quiz title <span class="opt">(optional)</span></label>
+        <input id="title" type="text" placeholder="e.g. Neurobiology — Lecture 4">
+      </div>
+      <div class="field">
+        <label>Questions</label>
+        <div class="segmented" id="countSeg">
+          <button type="button" data-value="5" class="active">5</button>
+          <button type="button" data-value="10">10</button>
+          <button type="button" data-value="15">15</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Question mix</label>
+      <div class="segmented" id="mixSeg">
+        <button type="button" data-value="mixed" class="active">Mixed</button>
+        <button type="button" data-value="mcq">Multiple choice</button>
+        <button type="button" data-value="short">Short answer + MCQ</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Mode</label>
+      <div class="segmented" id="modeSeg">
+        <button type="button" data-value="practice" class="active">Practice — instant feedback</button>
+        <button type="button" data-value="exam">Exam — timed, graded at end</button>
+      </div>
+    </div>
+
+    <div class="toggle-row">
+      <label class="switch" for="demoToggle">
+        <input type="checkbox" id="demoToggle" checked>
+        <span class="track"><span class="thumb"></span></span>
+        <span>Demo Mode (offline sample parser)</span>
+      </label>
+      <span class="hint" id="demoHint">Questions are generated in your browser — no server needed.</span>
+    </div>
+
+    <button class="btn primary block" id="startBtn" type="button">Build quiz</button>
+    <div class="error" id="setupError" hidden></div>
+  </section>
+
+  <!-- ============ 2. RUNNER ============ -->
+  <section id="view-runner" hidden>
+    <div class="runner-head">
+      <div class="runner-meta">
+        <span class="runner-title" id="runnerTitle">Quiz</span>
+        <span class="hint" id="progressLabel" style="margin-top:2px;display:block"></span>
+      </div>
+      <div class="runner-right">
+        <span class="timer" id="timer" hidden>0:00</span>
+        <button class="link" id="quitBtn" type="button">Quit</button>
+      </div>
+    </div>
+
+    <div class="progress"><div class="progress-fill" id="progressFill"></div></div>
+
+    <div id="questionHost"></div>
+    <div id="feedbackHost"></div>
+
+    <div class="runner-foot">
+      <button class="btn" id="backBtn" type="button">Back</button>
+      <div class="spacer"></div>
+      <button class="btn primary" id="nextBtn" type="button">Next</button>
+    </div>
+  </section>
+
+  <!-- ============ 3. SUMMARY ============ -->
+  <section id="view-summary" hidden>
+    <div class="score-head">
+      <div class="score-big" id="scoreBig">0 / 0</div>
+      <div class="score-sub" id="scoreSub"></div>
+    </div>
+
+    <div class="summary-actions">
+      <button class="btn primary" id="retryMissedBtn" type="button">Retry missed questions only</button>
+      <button class="btn" id="retakeBtn" type="button">Retake full quiz</button>
+      <button class="btn" id="newQuizBtn" type="button">New quiz</button>
+    </div>
+
+    <h2 class="section-title">Review</h2>
+    <div id="reviewHost"></div>
+  </section>
+
+</main>
+
+<!-- ============ HISTORY DRAWER ============ -->
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="historyDrawer" aria-hidden="true">
+  <div class="drawer-head">
+    <h2>Saved quizzes</h2>
+    <button class="link" id="closeHistory" type="button">Close</button>
+  </div>
+  <div class="drawer-body" id="historyList"></div>
+</aside>
+
+<!-- PDF.js & Mammoth.js for client-side text extraction -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+  if (window.pdfjsLib) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+
+<script>
+(function () {
+  "use strict";
+
+  /* =========================================================
+     Config
+     ========================================================= */
+  const API_BASE = (location.protocol === "file:" || location.port !== "8787")
+    ? "http://localhost:8787"
+    : "";
+  const LS_KEY = "recalllab.history.v1";
+  const MAX_HISTORY = 15;
+
+  const SAMPLE_NOTES =
+`Long-term potentiation (LTP) is the persistent strengthening of synapses following repeated high-frequency stimulation, and it is widely regarded as the cellular basis of learning and memory. At hippocampal CA1 synapses, LTP depends on the influx of calcium through NMDA receptors, which act as coincidence detectors: the channel opens only when glutamate binds and the postsynaptic membrane is already depolarized. The resulting calcium signal activates CaMKII, which phosphorylates AMPA receptors and drives the insertion of additional AMPA receptors into the postsynaptic membrane, increasing the efficacy of synaptic transmission.
+
+Memory is commonly divided into short-term and long-term stores, with consolidation describing the transfer of fragile new traces into stable long-term representations. The hippocampus is critical for the initial encoding of declarative memories, but it is not the permanent store; over time, memories become increasingly dependent on neocortical regions. Sleep, particularly slow-wave sleep, supports consolidation through the replay of waking activity patterns, and deprivation studies show that even a single night of restricted sleep measurably impairs next-day declarative recall.
+
+Forgetting is not simply decay. Interference theory holds that competing memories disrupt retrieval, with proactive interference occurring when older learning blocks new material and retroactive interference occurring when new learning disrupts older material. Retrieval practice — actively recalling information rather than rereading it — produces more durable learning than repeated study, an effect known as the testing effect. Spacing study sessions across days likewise outperforms massed practice, and the combination of spacing and retrieval practice is among the most robust findings in the learning sciences.`;
+
+  const STOP = new Set(("a an the and or but if then than that this these those of to in on at by for with from as " +
+    "is are was were be been being it its their there they them we you your our i he she his her not no do does did " +
+    "done have has had can could may might must shall should will would about into over under between during more most " +
+    "less least such other another also when where while because so very many much some any all each both few own same " +
+    "too only just up down out off again further once here why how what which who whom whose").split(/\s+/));
+
+  /* =========================================================
+     Helpers
+     ========================================================= */
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  const escapeHtml = (s) => String(s == null ? "" : s).replace(/[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const escapeReg = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  const shuffle = (arr) => {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  const sampleN = (arr, n) => shuffle(arr).slice(0, n);
+  const uniq = (arr) => Array.from(new Set(arr));
+  const capitalize = (w) => (w ? w[0].toUpperCase() + w.slice(1) : w);
+
+  const norm = (s) => String(s == null ? "" : s)
+    .toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+
+  const isEmpty = (v) => !String(v == null ? "" : v).trim();
+
+  function fmtDuration(sec) {
+    sec = Math.max(0, Math.round(sec || 0));
+    const m = Math.floor(sec / 60), s = sec % 60;
+    return m > 0 ? `${m}m ${String(s).padStart(2, "0")}s` : `${s}s`;
+  }
+  function fmtClock(sec) {
+    sec = Math.max(0, Math.round(sec || 0));
+    const m = Math.floor(sec / 60), s = sec % 60;
+    return `${m}:${String(s).padStart(2, "0")}`;
+  }
+  function fmtDate(iso) {
+    try {
+      return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    } catch (e) { return ""; }
+  }
+  const typeLabel = (t) => ({ mcq: "Multiple choice", true_false: "True / false", short_answer: "Short answer" }[t] || "Question");
+
+  /* =========================================================
+     State
+     ========================================================= */
+  const state = {
+    view: "setup",
+    quiz: null,
+    answers: [],
+    index: 0,
+    mode: "practice",
+    startedAt: 0,
+    elapsed: 0,
+    limit: 0,
+    remaining: 0,
+    sessionId: null
+  };
+
+  const setup = { count: 5, mix: "mixed", mode: "practice", demo: true };
+
+  let timerHandle = null;
+
+  /* =========================================================
+     Views
+     ========================================================= */
+  function showView(name) {
+    state.view = name;
+    $("#view-setup").hidden = name !== "setup";
+    $("#view-runner").hidden = name !== "runner";
+    $("#view-summary").hidden = name !== "summary";
+    window.scrollTo(0, 0);
+  }
+
+  /* =========================================================
+     Setup wiring & file extraction
+     ========================================================= */
+  function bindSegmented(el, onChange) {
+    el.addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn || !el.contains(btn)) return;
+      $$("button", el).forEach((b) => b.classList.toggle("active", b === btn));
+      onChange(btn.dataset.value);
+    });
+  }
+
+  bindSegmented($("#countSeg"), (v) => { setup.count = Number(v); });
+  bindSegmented($("#mixSeg"), (v) => { setup.mix = v; });
+  bindSegmented($("#modeSeg"), (v) => { setup.mode = v; });
+
+  $("#demoToggle").addEventListener("change", (e) => {
+    setup.demo = e.target.checked;
+    $("#demoHint").textContent = setup.demo
+      ? "Questions are generated in your browser — no server needed."
+      : `Questions come from the Groq proxy at ${API_BASE || location.origin}.`;
+  });
+
+  const notesTextarea = $("#notes");
+  const titleInput = $("#title");
+  const noteFileInput = $("#noteFileInput");
+  const notesHint = $("#notesHint");
+  const dropzone = $("#dropzone");
+  const dropOverlay = $("#dropOverlay");
+
+  function refreshNotesHint() {
+    const len = notesTextarea.value.trim().length;
+    notesHint.textContent = len < 100
+      ? `${len} characters · minimum 100 · drag & drop supported`
+      : `${len} characters · drag & drop supported`;
+  }
+  notesTextarea.addEventListener("input", refreshNotesHint);
+
+  $("#loadSample").addEventListener("click", () => {
+    notesTextarea.value = SAMPLE_NOTES;
+    refreshNotesHint();
+    if (!titleInput.value.trim()) titleInput.value = "Neuroscience of Memory";
+  });
+
+  async function extractPdfText(file) {
+    if (!window.pdfjsLib) {
+      throw new Error("PDF reader failed to load. Check your internet connection or paste notes directly.");
+    }
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    const pages = [];
+
+    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+      const page = await pdf.getPage(pageNum);
+      const content = await page.getTextContent();
+      const pageText = content.items
+        .map((item) => ("str" in item ? item.str : ""))
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      if (pageText) {
+        pages.push(pageText);
+      }
+    }
+
+    return pages.join("\n\n");
+  }
+
+  async function extractDocxText(file) {
+    if (!window.mammoth) {
+      throw new Error("DOCX reader failed to load. Check your internet connection or paste notes directly.");
+    }
+    const arrayBuffer = await file.arrayBuffer();
+    const result = await window.mammoth.extractRawText({ arrayBuffer });
+    return (result.value || "").replace(/\n{3,}/g, "\n\n").trim();
+  }
+
+  async function handleNoteFileUpload(file) {
+    if (!file) return;
+
+    const name = file.name.toLowerCase();
+    const supported = [".txt", ".md", ".pdf", ".docx"].some((ext) => name.endsWith(ext));
+    if (!supported) {
+      throw new Error("Unsupported file type. Please upload or drop a .txt, .md, .pdf, or .docx file.");
+    }
+
+    clearSetupError();
+    const prevPlaceholder = notesTextarea.placeholder;
+    notesTextarea.disabled = true;
+    notesTextarea.placeholder = `Extracting text from ${file.name}...`;
+
+    try {
+      let extracted = "";
+      if (name.endsWith(".pdf")) {
+        extracted = await extractPdfText(file);
+      } else if (name.endsWith(".docx")) {
+        extracted = await extractDocxText(file);
+      } else {
+        extracted = await file.text();
+      }
+
+      if (!extracted.trim()) {
+        throw new Error(
+          "No readable text was found in that file (scanned or image-only PDFs need OCR first)."
+        );
+      }
+
+      notesTextarea.value = extracted;
+      refreshNotesHint();
+
+      if (!titleInput.value.trim()) {
+        titleInput.value = file.name.replace(/\.(pdf|docx|txt|md)$/i, "");
+      }
+    } finally {
+      notesTextarea.disabled = false;
+      notesTextarea.placeholder = prevPlaceholder;
+    }
+  }
+
+  if (noteFileInput) {
+    noteFileInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      try {
+        await handleNoteFileUpload(file);
+      } catch (err) {
+        showSetupError((err && err.message) || "Could not read that file.");
+      } finally {
+        e.target.value = "";
+      }
+    });
+  }
+
+  if (dropzone) {
+    let dragDepth = 0;
+
+    const hasFiles = (e) => {
+      const types = e.dataTransfer && e.dataTransfer.types;
+      return !types || Array.from(types).includes("Files");
+    };
+
+    const setDragState = (active) => {
+      dropzone.classList.toggle("dragover", active);
+      if (dropOverlay) dropOverlay.hidden = !active;
+    };
+
+    dropzone.addEventListener("dragenter", (e) => {
+      if (!hasFiles(e) || notesTextarea.disabled) return;
+      e.preventDefault();
+      dragDepth += 1;
+      setDragState(true);
+    });
+
+    dropzone.addEventListener("dragover", (e) => {
+      if (!hasFiles(e) || notesTextarea.disabled) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      if (!dropzone.classList.contains("dragover")) setDragState(true);
+    });
+
+    dropzone.addEventListener("dragleave", (e) => {
+      if (!hasFiles(e)) return;
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) setDragState(false);
+    });
+
+    dropzone.addEventListener("drop", async (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth = 0;
+      setDragState(false);
+
+      if (notesTextarea.disabled) return;
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!file) return;
+
+      try {
+        await handleNoteFileUpload(file);
+      } catch (err) {
+        showSetupError((err && err.message) || "Could not read that file.");
+      }
+    });
+  }
+
+  function showSetupError(msg) {
+    const el = $("#setupError");
+    el.textContent = msg;
+    el.hidden = false;
+  }
+  function clearSetupError() { $("#setupError").hidden = true; }
+
+  $("#startBtn").addEventListener("click", async () => {
+    clearSetupError();
+    const notes = notesTextarea.value.trim();
+    if (notes.length < 100) {
+      showSetupError("Please paste at least 100 characters of notes (or click “Load sample notes”).");
+      return;
+    }
+
+    const btn = $("#startBtn");
+    const original = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Building quiz…";
+
+    try {
+      let quiz;
+      if (setup.demo) {
+        quiz = buildOfflineQuiz(notes, setup.count, setup.mix, titleInput.value.trim());
+      } else {
+        quiz = await fetchQuizFromServer({
+          notes,
+          count: setup.count,
+          mix: setup.mix,
+          title: titleInput.value.trim()
+        });
+      }
+      startQuiz(quiz, setup.mode, {});
+    } catch (err) {
+      showSetupError(err && err.message ? err.message : "Something went wrong building the quiz.");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = original;
+    }
+  });
+
+  /* =========================================================
+     Backend call
+     ========================================================= */
+  async function fetchQuizFromServer(payload) {
+    let res;
+    try {
+      res = await fetch(`${API_BASE}/api/generate-quiz`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+    } catch (e) {
+      throw new Error(`Could not reach the server at ${API_BASE || location.origin}. Start it with "node server.js", or turn Demo Mode back on.`);
+    }
+
+    let data = null;
+    try { data = await res.json(); } catch (e) { /* ignore */ }
+
+    if (!res.ok) {
+      throw new Error((data && data.error) || `Server error (${res.status}).`);
+    }
+    if (!data || !Array.isArray(data.questions) || !data.questions.length) {
+      throw new Error("The server returned no questions. Try again or use Demo Mode.");
+    }
+    return { title: data.title || payload.title || "RecallLab Quiz", questions: data.questions };
+  }
+
+  /* =========================================================
+     OFFLINE SAMPLE PARSER (Demo Mode)
+     ========================================================= */
+  function buildOfflineQuiz(notes, count, mix, title) {
+    const clean = notes.replace(/\s+/g, " ").trim();
+    const sentences = clean
+      .split(/(?<=[.!?])\s+/)
+      .map((s) => s.trim())
+      .filter((s) => s.split(/\s+/).length >= 8 && s.length >= 45);
+
+    if (sentences.length < 2) {
+      throw new Error("Demo Mode needs at least a couple of full sentences. Paste a little more text (100+ characters).");
+    }
+
+    const freq = new Map();
+    (clean.match(/[A-Za-z][A-Za-z'-]{3,}/g) || []).forEach((w) => {
+      const lw = w.toLowerCase();
+      if (STOP.has(lw) || lw.length < 5) return;
+      freq.set(lw, (freq.get(lw) || 0) + 1);
+    });
+
+    const pool = Array.from(freq.entries())
+      .sort((a, b) => (b[1] * 10 + b[0].length) - (a[1] * 10 + a[0].length))
+      .map(([w]) => w);
+
+    const usedTerms = new Set();
+    const buckets = { mcq: [], true_false: [], short_answer: [] };
+    const order = shuffle(sentences.slice());
+
+    for (const sentence of order) {
+      const m = makeMcq(sentence, pool, freq, usedTerms);
+      if (m) buckets.mcq.push(m);
+      const t = makeTrueFalse(sentence, pool, freq);
+      if (t) buckets.true_false.push(t);
+      const s = makeShortAnswer(sentence);
+      if (s) buckets.short_answer.push(s);
+    }
+
+    const picked = selectByMix(buckets, count, mix);
+    if (picked.length < 2) {
+      throw new Error("Couldn't build enough questions from these notes. Try a longer or more explanatory passage.");
+    }
+
+    const questions = picked.map((q, i) => Object.assign({}, q, { id: `q${i + 1}` }));
+    return { title: title || "Sample Quiz (offline)", questions };
+  }
+
+  function pickKeyTerm(sentence, freq) {
+    const words = sentence.match(/[A-Za-z][A-Za-z'-]{3,}/g) || [];
+    let best = null, bestScore = -1;
+    for (const w of words) {
+      const lw = w.toLowerCase();
+      if (STOP.has(lw) || lw.length < 5) continue;
+      const score = (freq.get(lw) || 1) * 10 + lw.length;
+      if (score > bestScore) { bestScore = score; best = w; }
+    }
+    return best;
+  }
+
+  function makeMcq(sentence, pool, freq, usedTerms) {
+    const term = pickKeyTerm(sentence, freq);
+    if (!term) return null;
+    const key = term.toLowerCase();
+    if (usedTerms.has(key)) return null;
+
+    const re = new RegExp("\\b" + escapeReg(term) + "\\b", "i");
+    if (!re.test(sentence)) return null;
+
+    const distractors = pool.filter(
+      (w) => w !== key && !sentence.toLowerCase().includes(w)
+    );
+    if (distractors.length < 3) return null;
+
+    const blanked = sentence.replace(re, "________");
+    const picks = sampleN(distractors, 3);
+    const capitalized = term[0] === term[0].toUpperCase();
+
+    const options = shuffle([
+      term,
+      ...picks.map((p) => (capitalized ? capitalize(p) : p))
+    ]);
+
+    usedTerms.add(key);
+
+    return {
+      type: "mcq",
+      question: `Which term correctly completes this statement from the notes?\n\n"${blanked}"`,
+      options,
+      correctAnswer: term,
+      keywords: [],
+      explanation: `The notes state: "${sentence}"`
+    };
+  }
+
+  function makeTrueFalse(sentence, pool, freq) {
+    const term = pickKeyTerm(sentence, freq);
+    let text = sentence;
+    let isTrue = true;
+
+    if (term && Math.random() > 0.45) {
+      const alts = pool.filter(
+        (w) => w !== term.toLowerCase() && !sentence.toLowerCase().includes(w)
+      );
+      if (alts.length) {
+        const alt = sampleN(alts, 1)[0];
+        const re = new RegExp("\\b" + escapeReg(term) + "\\b", "i");
+        const replacement = term[0] === term[0].toUpperCase() ? capitalize(alt) : alt;
+        text = sentence.replace(re, replacement);
+        isTrue = false;
+      }
+    }
+
+    return {
+      type: "true_false",
+      question: `True or false: "${text}"`,
+      options: ["True", "False"],
+      correctAnswer: isTrue ? "True" : "False",
+      keywords: [],
+      explanation: isTrue
+        ? `This matches the notes: "${sentence}"`
+        : `The notes actually state: "${sentence}"`
+    };
+  }
+
+  function makeShortAnswer(sentence) {
+    const m = sentence.match(
+      /^([A-Z][^.]{2,70}?)\s+(is|are|refers to|means|involves|requires|describes|consists of)\s+(.{25,})$/i
+    );
+    if (!m) return null;
+
+    const subject = m[1].trim();
+    const predicate = m[3].replace(/[.;]\s*$/, "").trim();
+    if (predicate.split(/\s+/).length < 5) return null;
+
+    const keywords = uniq(
+      (predicate.match(/[A-Za-z][A-Za-z'-]{4,}/g) || [])
+        .filter((w) => !STOP.has(w.toLowerCase()))
+    ).slice(0, 5);
+
+    if (!keywords.length) return null;
+
+    return {
+      type: "short_answer",
+      question: `Define or describe: ${subject}.`,
+      options: [],
+      correctAnswer: predicate,
+      keywords,
+      explanation: `The notes state: "${sentence}"`
+    };
+  }
+
+  function selectByMix(buckets, count, mix) {
+    const plan = [];
+    if (mix === "mcq") {
+      for (let i = 0; i < count; i++) plan.push("mcq");
+    } else if (mix === "short") {
+      for (let i = 0; i < count; i++) plan.push(i % 2 === 0 ? "short_answer" : "mcq");
+    } else {
+      for (let i = 0; i < count; i++) {
+        const r = i % 4;
+        plan.push(r === 0 || r === 1 ? "mcq" : r === 2 ? "true_false" : "short_answer");
+      }
+    }
+
+    const cursor = { mcq: 0, true_false: 0, short_answer: 0 };
+    const take = (type) => {
+      const arr = buckets[type];
+      return cursor[type] < arr.length ? arr[cursor[type]++] : null;
+    };
+
+    const out = [];
+    for (const want of plan) {
+      const q = take(want) || take("mcq") || take("true_false") || take("short_answer");
+      if (q) out.push(q);
+    }
+
+    let guard = 0;
+    while (out.length < count && guard++ < 60) {
+      const q = take("mcq") || take("true_false") || take("short_answer");
+      if (!q) break;
+      out.push(q);
+    }
+
+    return out;
+  }
+
+  /* =========================================================
+     Quiz lifecycle
+     ========================================================= */
+  function startQuiz(quiz, mode, opts) {
+    state.quiz = quiz;
+    state.mode = mode;
+    state.index = 0;
+    state.answers = quiz.questions.map(() => ({ value: "", correct: null, locked: false, selfMarked: false }));
+    state.startedAt = Date.now();
+    state.elapsed = 0;
+    state.limit = mode === "exam" ? quiz.questions.length * 60 : 0;
+    state.remaining = state.limit;
+    state.sessionId = "s" + Date.now() + Math.floor(Math.random() * 1000);
+
+    clearInterval(timerHandle);
+    timerHandle = null;
+
+    showView("runner");
+    renderRunner();
+    startTimerIfNeeded();
+  }
+
+  function startTimerIfNeeded() {
+    clearInterval(timerHandle);
+    timerHandle = null;
+    const el = $("#timer");
+
+    if (state.mode !== "exam") {
+      el.hidden = true;
+      return;
+    }
+    el.hidden = false;
+    updateTimerLabel();
+
+    timerHandle = setInterval(() => {
+      state.remaining -= 1;
+      if (state.remaining <= 0) {
+        state.remaining = 0;
+        updateTimerLabel();
+        clearInterval(timerHandle);
+        timerHandle = null;
+        finishQuiz({ timeUp: true });
+        return;
+      }
+      updateTimerLabel();
+    }, 1000);
+  }
+
+  function updateTimerLabel() {
+    const el = $("#timer");
+    if (state.mode !== "exam") { el.hidden = true; return; }
+    el.hidden = false;
+    el.textContent = fmtClock(state.remaining);
+    el.classList.toggle("low", state.remaining <= 30);
+  }
+
+  function renderRunner() {
+    const qs = state.quiz.questions;
+    $("#runnerTitle").textContent = state.quiz.title || "Quiz";
+    $("#progressLabel").textContent = `Question ${state.index + 1} of ${qs.length}`;
+    $("#progressFill").style.width = (((state.index + 1) / qs.length) * 100) + "%";
+    renderQuestion();
+    updateFooter();
+    updateTimerLabel();
+  }
+
+  function renderQuestion() {
+    const q = state.quiz.questions[state.index];
+    const a = state.answers[state.index];
+    const host = $("#questionHost");
+
+    host.innerHTML =
+      `<div class="q-type">${escapeHtml(typeLabel(q.type))}</div>` +
+      `<div class="q-text">${escapeHtml(q.question).replace(/\n/g, "<br>")}</div>` +
+      `<div id="answerArea"></div>`;
+
+    const area = $("#answerArea");
+
+    if (q.type === "short_answer") {
+      const input = document.createElement("textarea");
+      input.className = "short-input";
+      input.placeholder = "Type your answer…";
+      input.value = a.value || "";
+      input.disabled = a.locked;
+      input.addEventListener("input", () => {
+        a.value = input.value;
+        updateFooter();
+      });
+      area.appendChild(input);
+      if (!a.locked) setTimeout(() => input.focus(), 40);
+    } else {
+      const options = q.type === "true_false" ? ["True", "False"] : (q.options || []);
+      options.forEach((opt, i) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.value = opt;
+
+        let cls = "option";
+        if (a.value === opt) cls += " selected";
+        if (a.locked && state.mode === "practice") {
+          if (norm(opt) === norm(q.correctAnswer)) cls = "option correct";
+          else if (a.value === opt) cls = "option wrong";
+        }
+        btn.className = cls;
+        btn.disabled = a.locked;
+        btn.innerHTML =
+          `<span class="key">${String.fromCharCode(65 + i)}</span>` +
+          `<span>${escapeHtml(opt)}</span>`;
+
+        btn.addEventListener("click", () => {
+          if (a.locked) return;
+          a.value = opt;
+          $$(".option", area).forEach((b) =>
+            b.classList.toggle("selected", b.dataset.value === opt));
+          updateFooter();
+        });
+
+        area.appendChild(btn);
+      });
+    }
+
+    renderFeedback();
+  }
+
+  function renderFeedback() {
+    const host = $("#feedbackHost");
+    host.innerHTML = "";
+
+    const q = state.quiz.questions[state.index];
+    const a = state.answers[state.index];
+
+    if (state.mode !== "practice" || !a.locked) return;
+
+    const ok = !!a.correct;
+    const box = document.createElement("div");
+    box.className = "feedback " + (ok ? "ok" : "bad");
+
+    let html = `<div class="fb-head">${ok ? "Correct" : "Not quite"}</div>`;
+    if (!ok) {
+      html += `<div class="fb-line"><strong>Correct answer:</strong> ${escapeHtml(q.correctAnswer)}</div>`;
+    }
+    if (q.explanation) {
+      html += `<div class="fb-exp">${escapeHtml(q.explanation)}</div>`;
+    }
+    box.innerHTML = html;
+
+    if (!ok && q.type === "short_answer") {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "link";
+      b.textContent = "Mark my answer correct";
+      b.addEventListener("click", () => selfMarkCorrect(state.index));
+      box.appendChild(b);
+    }
+
+    host.appendChild(box);
+  }
+
+  function updateFooter() {
+    const a = state.answers[state.index];
+    const isLast = state.index === state.quiz.questions.length - 1;
+    const back = $("#backBtn");
+    const next = $("#nextBtn");
+
+    if (state.mode === "practice") {
+      back.hidden = true;
+      next.hidden = false;
+
+      if (!a.locked) {
+        next.textContent = "Check answer";
+        next.disabled = isEmpty(a.value);
+        next.dataset.action = "check";
+      } else {
+        next.textContent = isLast ? "See results" : "Next question";
+        next.disabled = false;
+        next.dataset.action = isLast ? "finish" : "next";
+      }
+    } else {
+      back.hidden = false;
+      back.disabled = state.index === 0;
+      next.hidden = false;
+      next.textContent = isLast ? "Submit test" : "Next";
+      next.disabled = false;
+      next.dataset.action = isLast ? "finish" : "next";
+    }
+  }
+
+  /* ---------- grading ---------- */
+  function gradeAnswer(q, value) {
+    if (q.type === "short_answer") return gradeShortAnswer(value, q);
+    return norm(value) === norm(q.correctAnswer);
+  }
+
+  function gradeShortAnswer(userText, q) {
+    const u = norm(userText);
+    if (!u) return false;
+
+    const target = norm(q.correctAnswer);
+    if (target) {
+      if (u === target) return true;
+      if (u.length >= 8 && target.length >= 8 && (u.includes(target) || target.includes(u))) return true;
+
+      const tTokens = target.split(" ").filter((t) => t.length > 2 && !STOP.has(t));
+      if (tTokens.length) {
+        const hits = tTokens.filter((t) => u.includes(t)).length;
+        if (hits / tTokens.length >= 0.7) return true;
+      }
+    }
+
+    const kws = (q.keywords || []).map(norm).filter((k) => k.length > 2);
+    if (kws.length) {
+      const hits = kws.filter((k) => u.includes(k)).length;
+      if (hits / kws.length >= 0.6) return true;
+    }
+    return false;
+  }
+
+  function checkCurrent() {
+    const q = state.quiz.questions[state.index];
+    const a = state.answers[state.index];
+    if (isEmpty(a.value)) return;
+    a.correct = gradeAnswer(q, a.value);
+    a.locked = true;
+    renderQuestion();
+    updateFooter();
+  }
+
+  function selfMarkCorrect(i) {
+    const a = state.answers[i];
+    if (!a) return;
+    a.correct = true;
+    a.selfMarked = true;
+
+    if (state.view === "summary") {
+      saveSession();
+      renderSummary();
+    } else {
+      renderQuestion();
+      updateFooter();
+    }
+  }
+
+  function finishQuiz(opts) {
+    opts = opts || {};
+    clearInterval(timerHandle);
+    timerHandle = null;
+
+    const now = Date.now();
+    state.elapsed = Math.round((now - state.startedAt) / 1000);
+    if (state.mode === "exam" && state.limit && state.elapsed > state.limit) {
+      state.elapsed = state.limit;
+    }
+
+    state.quiz.questions.forEach((q, i) => {
+      const a = state.answers[i];
+      if (a.correct === null) {
+        a.correct = isEmpty(a.value) ? false : gradeAnswer(q, a.value);
+      }
+      a.locked = true;
+    });
+
+    saveSession();
+    showView("summary");
+    renderSummary();
+  }
+
+  /* =========================================================
+     Summary
+     ========================================================= */
+  function renderSummary() {
+    const qs = state.quiz.questions;
+    const total = qs.length;
+    const correct = state.answers.filter((a) => a.correct).length;
+    const pct = total ? Math.round((correct / total) * 100) : 0;
+
+    $("#scoreBig").textContent = `${correct} / ${total}`;
+    $("#scoreSub").textContent =
+      `${pct}% · ${fmtDuration(state.elapsed)} · ${state.mode === "exam" ? "Exam mode" : "Practice mode"}`;
+    $("#retryMissedBtn").disabled = correct === total;
+
+    const host = $("#reviewHost");
+    host.innerHTML = "";
+
+    qs.forEach((q, i) => {
+      const a = state.answers[i];
+      const ok = !!a.correct;
+
+      const item = document.createElement("div");
+      item.className = "review-item";
+
+      item.innerHTML =
+        `<div class="review-head">` +
+          `<span class="review-num">Q${i + 1} · ${escapeHtml(typeLabel(q.type))}</span>` +
+          `<span class="review-status ${ok ? "ok" : "bad"}">${ok ? "Correct" : "Incorrect"}</span>` +
+        `</div>` +
+        `<div class="q-text">${escapeHtml(q.question).replace(/\n/g, "<br>")}</div>` +
+        `<div class="review-row"><span class="lbl">Your answer</span>` +
+          `<span class="val">${isEmpty(a.value) ? "<em>No answer</em>" : escapeHtml(a.value)}</span></div>` +
+        (!ok
+          ? `<div class="review-row"><span class="lbl">Correct answer</span>` +
+            `<span class="val">${escapeHtml(q.correctAnswer)}</span></div>`
+          : "") +
+        (q.explanation ? `<div class="review-exp">${escapeHtml(q.explanation)}</div>` : "");
+
+      if (!ok && q.type === "short_answer") {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "link";
+        b.textContent = "Mark my answer correct";
+        b.addEventListener("click", () => selfMarkCorrect(i));
+        item.appendChild(b);
+      }
+
+      host.appendChild(item);
+    });
+  }
+
+  $("#retryMissedBtn").addEventListener("click", () => {
+    const missed = state.quiz.questions.filter((q, i) => !state.answers[i].correct);
+    if (!missed.length) return;
+    startQuiz(
+      { title: (state.quiz.title || "Quiz") + " — Missed review", questions: missed },
+      state.mode,
+      { isRetry: true }
+    );
+  });
+
+  $("#retakeBtn").addEventListener("click", () => {
+    startQuiz(state.quiz, state.mode, {});
+  });
+
+  $("#newQuizBtn").addEventListener("click", () => {
+    showView("setup");
+  });
+
+  /* =========================================================
+     Runner controls
+     ========================================================= */
+  $("#nextBtn").addEventListener("click", () => {
+    const action = $("#nextBtn").dataset.action;
+    if (action === "check") checkCurrent();
+    else if (action === "next") { state.index += 1; renderRunner(); }
+    else if (action === "finish") finishQuiz({});
+  });
+
+  $("#backBtn").addEventListener("click", () => {
+    if (state.index > 0) { state.index -= 1; renderRunner(); }
+  });
+
+  $("#quitBtn").addEventListener("click", () => {
+    if (state.view !== "runner") return;
+    if (!window.confirm("Quit this quiz? Progress will not be saved.")) return;
+    clearInterval(timerHandle);
+    timerHandle = null;
+    showView("setup");
+  });
+
+  /* =========================================================
+     History (localStorage)
+     ========================================================= */
+  function loadHistory() {
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      const list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+  function writeHistory(list) {
+    try { localStorage.setItem(LS_KEY, JSON.stringify(list.slice(0, MAX_HISTORY))); }
+    catch (e) { /* storage full or blocked */ }
+  }
+
+  function saveSession() {
+    if (!state.quiz || !state.sessionId) return;
+    const list = loadHistory();
+    const entry = {
+      id: state.sessionId,
+      title: state.quiz.title || "Untitled quiz",
+      date: new Date().toISOString(),
+      mode: state.mode,
+      elapsed: state.elapsed,
+      questions: state.quiz.questions,
+      answers: state.answers.map((a) => ({ value: a.value, correct: !!a.correct }))
+    };
+    const i = list.findIndex((e) => e.id === state.sessionId);
+    if (i >= 0) list[i] = entry;
+    else list.unshift(entry);
+    writeHistory(list);
+  }
+
+  function renderHistory() {
+    const host = $("#historyList");
+    const list = loadHistory();
+
+    if (!list.length) {
+      host.innerHTML = `<p class="hint" style="margin-top:22px">No saved quizzes yet. Finish a quiz and it will appear here.</p>`;
+      return;
+    }
+
+    host.innerHTML = list.map((e) => {
+      const total = (e.questions || []).length;
+      const correct = (e.answers || []).filter((a) => a && a.correct).length;
+      const missed = total - correct;
+      return `<div class="hist-item" data-id="${escapeHtml(e.id)}">
+        <div class="hist-top">
+          <span class="hist-title">${escapeHtml(e.title)}</span>
+          <span class="hist-score">${correct}/${total}</span>
+        </div>
+        <div class="hist-meta">${escapeHtml(fmtDate(e.date))} · ${e.mode === "exam" ? "Exam" : "Practice"} · ${escapeHtml(fmtDuration(e.elapsed))}</div>
+        <div class="hist-actions">
+          <button class="link" type="button" data-act="retake">Retake</button>
+          <button class="link" type="button" data-act="drill"${missed === 0 ? " disabled style=\"opacity:.4;cursor:default\"" : ""}>Drill missed (${missed})</button>
+          <button class="link" type="button" data-act="delete">Delete</button>
+        </div>
+      </div>`;
+    }).join("");
+  }
+
+  $("#historyList").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    const item = btn.closest(".hist-item");
+    const id = item && item.dataset.id;
+    const list = loadHistory();
+    const entry = list.find((x) => x.id === id);
+    if (!entry) return;
+
+    const act = btn.dataset.act;
+
+    if (act === "retake") {
+      closeHistory();
+      startQuiz({ title: entry.title, questions: entry.questions }, entry.mode, {});
+    } else if (act === "drill") {
+      const missed = entry.questions.filter((q, i) => !(entry.answers[i] && entry.answers[i].correct));
+      if (!missed.length) return;
+      closeHistory();
+      startQuiz({ title: entry.title + " — Missed review", questions: missed }, entry.mode, { isRetry: true });
+    } else if (act === "delete") {
+      writeHistory(list.filter((x) => x.id !== id));
+      renderHistory();
+    }
+  });
+
+  /* ---------- drawer open/close ---------- */
+  function openHistory() {
+    renderHistory();
+    $("#historyDrawer").classList.add("open");
+    $("#historyDrawer").setAttribute("aria-hidden", "false");
+    $("#scrim").hidden = false;
+  }
+  function closeHistory() {
+    $("#historyDrawer").classList.remove("open");
+    $("#historyDrawer").setAttribute("aria-hidden", "true");
+    $("#scrim").hidden = true;
+  }
+
+  $("#historyBtn").addEventListener("click", openHistory);
+  $("#closeHistory").addEventListener("click", closeHistory);
+  $("#scrim").addEventListener("click", closeHistory);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && $("#historyDrawer").classList.contains("open")) closeHistory();
+  });
+
+  /* =========================================================
+     Boot
+     ========================================================= */
+  refreshNotesHint();
+  $("#demoHint").textContent = setup.demo
+    ? "Questions are generated in your browser — no server needed."
+    : `Questions come from the Groq proxy at ${API_BASE || location.origin}.`;
+  showView("setup");
+})();
+</script>
+</body>
+</html>
