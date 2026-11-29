@@ -420,9 +420,9 @@
   /* =========================================================
      Config
      ========================================================= */
-  const API_BASE = (location.protocol === "file:"
+  const API_BASE = (location.protocol === "file:")
     ? "http://localhost:8787"
-    : "";
+    : window.location.origin;
   const LS_KEY = "recalllab.history.v1";
   const MAX_HISTORY = 15;
 
