@@ -120,7 +120,7 @@
   }
   .link:hover{color:var(--ink)}
 
-  /* ---------- segmented ---------- */
+    /* ---------- segmented ---------- */
   .segmented{
     display:flex;background:#fff;border:1px solid var(--line);
     border-radius:var(--radius);overflow:hidden;
@@ -136,9 +136,14 @@
   .segmented button.active{background:#EFEFEF;color:var(--ink);font-weight:600}
   @media (max-width:600px){
     .segmented{flex-direction:column}
-    .segmented button{border-right:0;border-bottom:1px solid var(--line);padding:11px 12px;text-align:left;white-space:normal}
+    .segmented button{
+      flex:none;width:100%;
+      border-right:0;border-bottom:1px solid var(--line);
+      padding:11px 12px;text-align:left;white-space:normal;overflow:visible;
+    }
     .segmented button:last-child{border-bottom:0}
   }
+
 
   /* ---------- demo toggle ---------- */
   .toggle-row{
